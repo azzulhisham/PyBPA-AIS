@@ -1,0 +1,162 @@
+[
+    {
+      "CH4": 0.008,
+      "CO2": 707,
+      "Engine Category": "Medium speed auxiliary",
+      "Fuel": "2.7% Sulfur HFO Fuel",
+      "IMO Tier": "Tier 0",
+      "Model Year End": 1999,
+      "Model Year Start": 1999,
+      "N2O": 0.031
+    },
+    {
+      "CH4": 0.008,
+      "CO2": 707,
+      "Engine Category": "Medium speed auxiliary",
+      "Fuel": "2.7% Sulfur HFO Fuel",
+      "IMO Tier": "Tier I",
+      "Model Year End": 2011,
+      "Model Year Start": 2000,
+      "N2O": 0.031
+    },
+    {
+      "CH4": 0.008,
+      "CO2": 707,
+      "Engine Category": "Medium speed auxiliary",
+      "Fuel": "2.7% Sulfur HFO Fuel",
+      "IMO Tier": "Tier II",
+      "Model Year End": 2016,
+      "Model Year Start": 2011,
+      "N2O": 0.031
+    },
+    {
+      "CH4": 0.008,
+      "CO2": 707,
+      "Engine Category": "Medium speed auxiliary",
+      "Fuel": "2.7% Sulfur HFO Fuel",
+      "IMO Tier": "Tier III",
+      "Model Year End": 2016,
+      "Model Year Start": 2016,
+      "N2O": 0.031
+    },
+    {
+      "CH4": 0.008,
+      "CO2": 707,
+      "Engine Category": "High speed auxiliary",
+      "Fuel": "2.7% Sulfur HFO Fuel",
+      "IMO Tier": "Tier 0",
+      "Model Year End": 1999,
+      "Model Year Start": 1999,
+      "N2O": 0.031
+    },
+    {
+      "CH4": 0.008,
+      "CO2": 707,
+      "Engine Category": "High speed auxiliary",
+      "Fuel": "2.7% Sulfur HFO Fuel",
+      "IMO Tier": "Tier I",
+      "Model Year End": 2011,
+      "Model Year Start": 2000,
+      "N2O": 0.031
+    },
+    {
+      "CH4": 0.008,
+      "CO2": 707,
+      "Engine Category": "High speed auxiliary",
+      "Fuel": "2.7% Sulfur HFO Fuel",
+      "IMO Tier": "Tier II",
+      "Model Year End": 2016,
+      "Model Year Start": 2011,
+      "N2O": 0.031
+    },
+    {
+      "CH4": 0.008,
+      "CO2": 707,
+      "Engine Category": "High speed auxiliary",
+      "Fuel": "2.7% Sulfur HFO Fuel",
+      "IMO Tier": "Tier III",
+      "Model Year End": 2016,
+      "Model Year Start": 2016,
+      "N2O": 0.031
+    },
+    {
+      "CH4": 0.008,
+      "CO2": 696,
+      "Engine Category": "Medium speed auxiliary",
+      "Fuel": "0.1% S MGO Fuel",
+      "IMO Tier": "Tier 0",
+      "Model Year End": 1999,
+      "Model Year Start": 1999,
+      "N2O": 0.029
+    },
+    {
+      "CH4": 0.008,
+      "CO2": 696,
+      "Engine Category": "Medium speed auxiliary",
+      "Fuel": "0.1% S MGO Fuel",
+      "IMO Tier": "Tier I",
+      "Model Year End": 2011,
+      "Model Year Start": 2000,
+      "N2O": 0.029
+    },
+    {
+      "CH4": 0.008,
+      "CO2": 696,
+      "Engine Category": "Medium speed auxiliary",
+      "Fuel": "0.1% S MGO Fuel",
+      "IMO Tier": "Tier II",
+      "Model Year End": 2016,
+      "Model Year Start": 2011,
+      "N2O": 0.029
+    },
+    {
+      "CH4": 0.008,
+      "CO2": 696,
+      "Engine Category": "Medium speed auxiliary",
+      "Fuel": "0.1% S MGO Fuel",
+      "IMO Tier": "Tier III",
+      "Model Year End": 2016,
+      "Model Year Start": 2016,
+      "N2O": 0.029
+    },
+    {
+      "CH4": 0.008,
+      "CO2": 696,
+      "Engine Category": "High speed auxiliary",
+      "Fuel": "0.1% S MGO Fuel",
+      "IMO Tier": "Tier 0",
+      "Model Year End": 1999,
+      "Model Year Start": 1999,
+      "N2O": 0.029
+    },
+    {
+      "CH4": 0.008,
+      "CO2": 696,
+      "Engine Category": "High speed auxiliary",
+      "Fuel": "0.1% S MGO Fuel",
+      "IMO Tier": "Tier I",
+      "Model Year End": 2011,
+      "Model Year Start": 2000,
+      "N2O": 0.029
+    },
+    {
+      "CH4": 0.008,
+      "CO2": 696,
+      "Engine Category": "High speed auxiliary",
+      "Fuel": "0.1% S MGO Fuel",
+      "IMO Tier": "Tier II",
+      "Model Year End": 2016,
+      "Model Year Start": 2011,
+      "N2O": 0.029
+    },
+    {
+      "CH4": 0.008,
+      "CO2": 696,
+      "Engine Category": "High speed auxiliary",
+      "Fuel": "0.1% S MGO Fuel",
+      "IMO Tier": "Tier III",
+      "Model Year End": 2016,
+      "Model Year Start": 2016,
+      "N2O": 0.029
+    }
+  ]

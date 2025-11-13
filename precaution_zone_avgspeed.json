@@ -1,0 +1,72 @@
+[
+    {
+      "Average Speed": 11,
+      "Model Year End": 0,
+      "Model Year Start": 0,
+      "Vessel Class": "Fast",
+      "Vessel Type": "Auto Carrier"
+    },
+    {
+      "Average Speed": 9,
+      "Model Year End": 0,
+      "Model Year Start": 0,
+      "Vessel Class": "Slow",
+      "Vessel Type": "Bulk"
+    },
+    {
+      "Average Speed": 11,
+      "Model Year End": 0,
+      "Model Year Start": 0,
+      "Vessel Class": "Fast",
+      "Vessel Type": "Containership"
+    },
+    {
+      "Average Speed": 11,
+      "Model Year End": 0,
+      "Model Year Start": 0,
+      "Vessel Class": "Fast",
+      "Vessel Type": "Cruise"
+    },
+    {
+      "Average Speed": 9,
+      "Model Year End": 0,
+      "Model Year Start": 0,
+      "Vessel Class": "Slow",
+      "Vessel Type": "General Cargo"
+    },
+    {
+      "Average Speed": 9,
+      "Model Year End": 0,
+      "Model Year Start": 0,
+      "Vessel Class": "Slow",
+      "Vessel Type": "Miscellaneous"
+    },
+    {
+      "Average Speed": 9,
+      "Model Year End": 0,
+      "Model Year Start": 0,
+      "Vessel Class": "Slow",
+      "Vessel Type": "Ocean Tugboat (ATB/ITB)"
+    },
+    {
+      "Average Speed": 9,
+      "Model Year End": 0,
+      "Model Year Start": 0,
+      "Vessel Class": "Slow",
+      "Vessel Type": "Reefer"
+    },
+    {
+      "Average Speed": 9,
+      "Model Year End": 0,
+      "Model Year Start": 0,
+      "Vessel Class": "Slow",
+      "Vessel Type": "RoRo"
+    },
+    {
+      "Average Speed": 9,
+      "Model Year End": 0,
+      "Model Year Start": 0,
+      "Vessel Class": "Slow",
+      "Vessel Type": "Tanker"
+    }
+  ]

@@ -1,0 +1,98 @@
+[
+    {
+      "BSFC": 195,
+      "Engine Category": "Slow speed propulsion",
+      "Fuel Type": "HFO",
+      "IMO Tier": "All",
+      "Model Year End": "All",
+      "Model Year Start": "All"
+    },
+    {
+      "BSFC": 215,
+      "Engine Category": "Medium speed propulsion",
+      "Fuel Type": "HFO",
+      "IMO Tier": "All",
+      "Model Year End": "All",
+      "Model Year Start": "All"
+    },
+    {
+      "BSFC": 227,
+      "Engine Category": "Medium speed auxiliary",
+      "Fuel Type": "HFO",
+      "IMO Tier": "All",
+      "Model Year End": "All",
+      "Model Year Start": "All"
+    },
+    {
+      "BSFC": 227,
+      "Engine Category": "High speed auxiliary",
+      "Fuel Type": "HFO",
+      "IMO Tier": "All",
+      "Model Year End": "All",
+      "Model Year Start": "All"
+    },
+    {
+      "BSFC": 305,
+      "Engine Category": "Steam propulsion engine and boiler",
+      "Fuel Type": "HFO",
+      "IMO Tier": "All",
+      "Model Year End": "All",
+      "Model Year Start": "All"
+    },
+    {
+      "BSFC": 305,
+      "Engine Category": "Gas Turbile",
+      "Fuel Type": "HFO",
+      "IMO Tier": "All",
+      "Model Year End": "All",
+      "Model Year Start": "All"
+    },
+    {
+      "BSFC": 185,
+      "Engine Category": "Slow speed propulsion",
+      "Fuel Type": "MGO",
+      "IMO Tier": "All",
+      "Model Year End": "All",
+      "Model Year Start": "All"
+    },
+    {
+      "BSFC": 205,
+      "Engine Category": "Medium speed propulsion",
+      "Fuel Type": "MGO",
+      "IMO Tier": "All",
+      "Model Year End": "All",
+      "Model Year Start": "All"
+    },
+    {
+      "BSFC": 217,
+      "Engine Category": "Medium speed auxiliary",
+      "Fuel Type": "MGO",
+      "IMO Tier": "All",
+      "Model Year End": "All",
+      "Model Year Start": "All"
+    },
+    {
+      "BSFC": 217,
+      "Engine Category": "High speed auxiliary",
+      "Fuel Type": "MGO",
+      "IMO Tier": "All",
+      "Model Year End": "All",
+      "Model Year Start": "All"
+    },
+    {
+      "BSFC": 300,
+      "Engine Category": "Steam propulsion engine and boiler",
+      "Fuel Type": "MGO",
+      "IMO Tier": "All",
+      "Model Year End": "All",
+      "Model Year Start": "All"
+    },
+    {
+      "BSFC": 300,
+      "Engine Category": "Gas Turbile",
+      "Fuel Type": "MGO",
+      "IMO Tier": "All",
+      "Model Year End": "All",
+      "Model Year Start": "All"
+    }
+  ]

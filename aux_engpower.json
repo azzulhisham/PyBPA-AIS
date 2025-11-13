@@ -1,0 +1,50 @@
+[  
+    {
+        "Vessel Type": "Cargo Ship",
+        "Hoteling": 0.1,
+        "Maneuvering": 0.45,
+        "Transit": 0.17
+    },     
+    {
+        "Vessel Type": "Bulk Carrier",
+        "Hoteling": 0.1,
+        "Maneuvering": 0.45,
+        "Transit": 0.17
+    },      
+    {
+        "Vessel Type": "Auto Carrier",
+        "Hoteling": 0.26,
+        "Maneuvering": 0.45,
+        "Transit": 0.15
+    },
+    {
+        "Vessel Type": "Vehicles Carrier",
+        "Hoteling": 0.26,
+        "Maneuvering": 0.45,
+        "Transit": 0.15
+    },              
+    {
+        "Vessel Type": "Container Ship",
+        "Hoteling": 0.18,
+        "Maneuvering": 0.5,
+        "Transit": 0.13
+    },       
+    {
+        "Vessel Type": "Passenger",
+        "Hoteling": 0.16,
+        "Maneuvering": 0.64,
+        "Transit": 0.8
+    },
+    {
+        "Vessel Type": "Reefer",
+        "Hoteling": 0.32,
+        "Maneuvering": 0.45,
+        "Transit": 0.15
+    },
+    {
+        "Vessel Type": "Tanker",
+        "Hoteling": 0.26,
+        "Maneuvering": 0.33,
+        "Transit": 0.24
+    }
+]
