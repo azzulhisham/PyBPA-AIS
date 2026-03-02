@@ -1,6 +1,7 @@
 import ollama
 import json
 import gc
+import time
 import logging
 
 import pandas as pd
@@ -22,7 +23,7 @@ ollama_api_key = ''
 
 pswd = 'm4r1t1m3'
 encoded_password = quote(pswd)
-DATABASE_URL = f"postgresql://postgresadmin:{encoded_password}@marineai.cxwk8yige5f2.ap-southeast-5.rds.amazonaws.com:5432/pnav"
+DATABASE_URL = f"postgresql://postgresadmin:{encoded_password}@marineai2.cxwk8yige5f2.ap-southeast-5.rds.amazonaws.com:5432/pnav"
 
 
 def extract_engine_det(prompt):
@@ -166,14 +167,14 @@ def get_pgEngine():
         DATABASE_URL, 
         pool_size=10,
         max_overflow=20,
-        pool_timeout=30,  # seconds    
+        pool_timeout=90,  # seconds    
         # echo=True
     )  # echo=True for logging SQL
 
     return engine
 
 
-def get_lloyds_existing_engine_data(mmsi):
+def get_lloyds_existing_engine_data(mmsi, pgEngine):
     query = text("""
         SELECT *
         FROM public.ais_lloyds_eng 
@@ -183,7 +184,7 @@ def get_lloyds_existing_engine_data(mmsi):
     # Define parameters
     params = {"mmsi": mmsi}
 
-    df = pd.read_sql(query, con=get_pgEngine(), params=params)      
+    df = pd.read_sql(query, con=pgEngine, params=params)      
     results = df.to_dict(orient='records')  
 
     del df
@@ -192,7 +193,7 @@ def get_lloyds_existing_engine_data(mmsi):
     return results 
 
 
-def get_lloyds_engine_data_missing_speed():
+def get_lloyds_engine_data_missing_speed(pgEngine):
     query = text("""
         SELECT maritimemobileserviceidentitymmsinumber, primemoverdescriptivenarrative, primemoverdescriptiveoverviewnarrative, ale.*
         FROM public.ais_lloyds al
@@ -200,7 +201,7 @@ def get_lloyds_engine_data_missing_speed():
         WHERE ale.maxspeed IS NULL AND ale.servicespeed IS NULL 
     """)
 
-    df = pd.read_sql(query, con=get_pgEngine())      
+    df = pd.read_sql(query, con=pgEngine)      
     results = df.to_dict(orient='records')  
 
     del df
@@ -209,15 +210,15 @@ def get_lloyds_engine_data_missing_speed():
     return results 
 
 
-def get_lloyds_engine_data_missing_mcr():
+def get_lloyds_engine_data_missing_mcr(pgEngine):
     query = text("""
         SELECT maritimemobileserviceidentitymmsinumber, primemoverdescriptivenarrative, primemoverdescriptiveoverviewnarrative, ale.*
         FROM public.ais_lloyds al
         LEFT JOIN public.ais_lloyds_eng ale on al.maritimemobileserviceidentitymmsinumber = ale.mmsi
-        WHERE ale.mcr IS NULL OR ale.mcr = 0
+        WHERE (ale.mcr IS NULL OR ale.mcr = 0)
     """)
 
-    df = pd.read_sql(query, con=get_pgEngine())      
+    df = pd.read_sql(query, con=pgEngine)      
     results = df.to_dict(orient='records')  
 
     del df
@@ -226,16 +227,17 @@ def get_lloyds_engine_data_missing_mcr():
     return results 
 
 
-def get_lloyds_engine_data_mmsi():
+def get_lloyds_engine_data_mmsi(pgEngine):
     query = text("""
         SELECT al.maritimemobileserviceidentitymmsinumber, al.primemoverdescriptivenarrative, al.primemoverdescriptiveoverviewnarrative, ale.*
         FROM public.ais_lloyds al
         LEFT JOIN public.ais_lloyds_eng ale on ale.mmsi = al.maritimemobileserviceidentitymmsinumber
         WHERE ale.mcr IS null AND ale.maxspeed IS null AND ale.servicespeed IS null AND ale.mmsi IS null
+            AND al.primemoverdescriptiveoverviewnarrative != 'Non Propelled'
         ORDER BY al.maritimemobileserviceidentitymmsinumber
     """)
 
-    df = pd.read_sql(query, con=get_pgEngine())      
+    df = pd.read_sql(query, con=pgEngine)      
     results = df.to_dict(orient='records')  
 
     del df
@@ -244,14 +246,15 @@ def get_lloyds_engine_data_mmsi():
     return results 
 
 
-def get_lloyds_engine_data():
+def get_lloyds_engine_data(pgEngine):
     query = text("""
         SELECT DISTINCT primemoverdescriptivenarrative, primemoverdescriptiveoverviewnarrative
         FROM public.ais_lloyds
+        where "created" >= '2026-01-01'
         ORDER BY primemoverdescriptivenarrative
     """)
 
-    df = pd.read_sql(query, con=get_pgEngine())      
+    df = pd.read_sql(query, con=pgEngine)      
     results = df.to_dict(orient='records')  
 
     del df
@@ -260,14 +263,14 @@ def get_lloyds_engine_data():
     return results  
 
 
-def get_ais_mmsi(prompt):
+def get_ais_mmsi(prompt, pgEngine):
     query = text(f"""
         SELECT maritimemobileserviceidentitymmsinumber
         FROM public.ais_lloyds
         where primemoverdescriptivenarrative = '{prompt}'
     """)
 
-    df = pd.read_sql(query, con=get_pgEngine())      
+    df = pd.read_sql(query, con=pgEngine)      
     results = df.to_dict(orient='records') 
 
     del df
@@ -276,15 +279,22 @@ def get_ais_mmsi(prompt):
     return results
 
 
-def save_data_to_sql(payloads):
+def save_data_to_sql(payloads, pgEngine):
     # save to db
     toDb = pd.DataFrame.from_dict(payloads)
-    toDb.to_sql("ais_lloyds_eng", con=get_pgEngine(), if_exists='append', index=False) 
+
+    try:
+        toDb.to_sql("ais_lloyds_eng", con=pgEngine, if_exists='append', index=False) 
+
+    except:
+        time.sleep(15)
+        toDb.to_sql("ais_lloyds_eng", con=pgEngine, if_exists='append', index=False) 
 
 
-def update_sql_data(colName, colValue, mmsi):
+
+def update_sql_data(colName, colValue, mmsi, pgEngine):
     # Create a connection
-    with get_pgEngine().connect() as conn:
+    with pgEngine.connect() as conn:
         # Write your raw SQL UPDATE statement
         update_stmt = text(f"""
             UPDATE ais_lloyds_eng
@@ -304,15 +314,19 @@ def update_sql_data(colName, colValue, mmsi):
 
 
 def main():
-    # 0 - from_start
+    # connect to postgres db
+    pgEngine = get_pgEngine()
+
+
+    # 0 - from_start - when the db is empty
     # 1 - retreat
     run_type = 1
 
     logging.info('getting engine data from db......')
-    engines_data = get_lloyds_engine_data() if run_type == 0 else get_lloyds_engine_data_mmsi()
+    engines_data = get_lloyds_engine_data() if run_type == 0 else get_lloyds_engine_data_mmsi(pgEngine)
     item_to_commit = []
 
-    skip = -1
+    skip = -1       # -1
     skip_when_equal = ''
 
     try:
@@ -350,7 +364,7 @@ def main():
 
 
                 if run_type == 0:
-                    mmsi = get_ais_mmsi(i['primemoverdescriptivenarrative'])
+                    mmsi = get_ais_mmsi(i['primemoverdescriptivenarrative'], pgEngine)
                     logging.info(f'populate result for {mmsi}......')
 
                     if isinstance(mmsi, list):
@@ -371,7 +385,7 @@ def main():
             
             if len(item_to_commit) >= (100 if run_type == 0 else 1):
                 logging.info('saving data......')
-                save_data_to_sql(item_to_commit)  
+                save_data_to_sql(item_to_commit, pgEngine)  
                 item_to_commit.clear()
                 item_to_commit = []
 
@@ -381,7 +395,7 @@ def main():
         
         if len(item_to_commit) > 0:
             logging.info('finalising -- saving data......')
-            save_data_to_sql(item_to_commit)  
+            save_data_to_sql(item_to_commit, pgEngine)  
             item_to_commit.clear()
             item_to_commit = []
 
@@ -393,13 +407,15 @@ def main():
 
 
 def update_missing_mcr():
+    pgEngine = get_pgEngine()
+
     update_cols = ['mcr', 'numberofstroke', 'maxspeed', 'servicespeed']
-    engines_data = get_lloyds_engine_data_missing_mcr()
+    engines_data = get_lloyds_engine_data_missing_mcr(pgEngine)
     
     for idx, i in enumerate(engines_data):
         if i['primemoverdescriptiveoverviewnarrative'].lower() == 'non propelled': continue
 
-        existing_data = get_lloyds_existing_engine_data(i['maritimemobileserviceidentitymmsinumber'])
+        existing_data = get_lloyds_existing_engine_data(i['maritimemobileserviceidentitymmsinumber'], pgEngine)
         print(f'existing data :: {existing_data}')
 
         extracted_data = extract_engine_det_using_incomplete_data(f"{i['primemoverdescriptiveoverviewnarrative']}\n\n{i['primemoverdescriptiveoverviewnarrative']}\n\n\n'---'", 'Answer the question according to your expertise.')
@@ -413,20 +429,22 @@ def update_missing_mcr():
                 for c in update_cols:
                     if payload[c] != None:
                         if existing_data[0][c] == None or existing_data[0][c] == 0:
-                            update_sql_data(c, payload[c], i['maritimemobileserviceidentitymmsinumber'])
+                            update_sql_data(c, payload[c], i['maritimemobileserviceidentitymmsinumber'], pgEngine)
 
             except:
                 ...
 
 
 def update_missing_speed():
+    pgEngine = get_pgEngine()
+
     update_cols = ['maxspeed', 'servicespeed']
-    engines_data = get_lloyds_engine_data_missing_speed()
+    engines_data = get_lloyds_engine_data_missing_speed(pgEngine)
     
     for idx, i in enumerate(engines_data):
         if i['primemoverdescriptiveoverviewnarrative'].lower() == 'non propelled': continue
 
-        existing_data = get_lloyds_existing_engine_data(i['maritimemobileserviceidentitymmsinumber'])
+        existing_data = get_lloyds_existing_engine_data(i['maritimemobileserviceidentitymmsinumber'], pgEngine)
         print(f'existing data :: {existing_data}')
 
         extracted_data = extract_engine_speed_det(f"{i['primemoverdescriptiveoverviewnarrative']}\n\n{i['primemoverdescriptiveoverviewnarrative']}\n\n\n'---'", 'Answer the question according to your expertise.')
@@ -440,7 +458,7 @@ def update_missing_speed():
                 for c in update_cols:
                     if payload[c] != None and payload['maxspeed'] < 50 and payload['servicespeed'] < 50:
                         if existing_data[0][c] == None or existing_data[0][c] == 0:
-                            update_sql_data(c, payload[c], i['maritimemobileserviceidentitymmsinumber'])
+                            update_sql_data(c, payload[c], i['maritimemobileserviceidentitymmsinumber'], pgEngine)
 
             except:
                 ...

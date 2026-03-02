@@ -26,14 +26,17 @@ duckdb.sql("LOAD spatial")
 
 pswd = 'm4r1t1m3'
 encoded_password = quote(pswd)
-DATABASE_URL = f"postgresql://postgresadmin:{encoded_password}@marineai.cxwk8yige5f2.ap-southeast-5.rds.amazonaws.com:5432/pnav"
+DATABASE_URL = f"postgresql://postgresadmin:{encoded_password}@marineai2.cxwk8yige5f2.ap-southeast-5.rds.amazonaws.com:5432/pnav"
 
 pswd = 'm4r1t1m3'
 encoded_password = quote(pswd)
 SAVE_DATABASE_URL = f"postgresql://postgresadmin:{encoded_password}@marineai.cxwk8yige5f2.ap-southeast-5.rds.amazonaws.com:5432/bpa"
 
 
-def get_savedate_pgEngine():
+# -----------------------------
+#    create postgres engine
+# -----------------------------
+def get_savedata_pgEngine():
     engine = create_engine(
         SAVE_DATABASE_URL, 
         pool_size=10,
@@ -58,7 +61,10 @@ def get_pgEngine():
     return engine
 
 
-def get_lloyds_data():
+# ------------------------------
+#      acquire lloyds data
+# ------------------------------
+def get_lloyds_data_v1():
     query = text("""
         SELECT imoshipno, 
             maritimemobileserviceidentitymmsinumber, 
@@ -142,6 +148,67 @@ def get_lloyds_data():
     return df 
 
 
+def get_lloyds_data():
+    query = text("""
+        WITH lloyds_aux AS (
+            SELECT DISTINCT mmsi, 
+                sum(mcr * numberofengines) OVER (PARTITION BY mmsi) AS auxloadfactor
+	        FROM public.ais_lloyds_aux
+	        ORDER BY mmsi            
+        )
+        SELECT imoshipno, 
+            maritimemobileserviceidentitymmsinumber, 
+            shipname, 
+            exname, 
+            callsign, 
+            flagname, 
+            shiptype, 
+            yearofbuild, 
+            grosstonnage, 
+            nettonnage, 
+            depth, 
+            draught,
+            mainenginedesigner, 
+            mainenginerpm, 
+            mainenginetype, 
+            numberofallengines, 
+            numberofauxiliaryengines, 
+            primemoverdescriptivenarrative, 
+            primemoverdescriptiveoverviewnarrative, 
+            propulsiontype, 
+            numberofpropulsionunits, 
+            auxiliarygeneratorsdescriptivenarrative,
+			ale.enginedesign AS engdesign,
+            ale.numberofstroke,
+            ale.mcr,
+            ale.rpm,
+            ale.maxspeed,
+            ale.servicespeed,
+            ale.speed,
+            ale.consumption,
+            aux.auxloadfactor
+        FROM public.ais_lloyds al
+        LEFT JOIN public.ais_lloyds_eng ale on al.maritimemobileserviceidentitymmsinumber = ale.mmsi
+		LEFT JOIN lloyds_aux aux on al.maritimemobileserviceidentitymmsinumber = aux.mmsi
+		ORDER BY maritimemobileserviceidentitymmsinumber		
+    """)
+
+    # Define parameters
+    params = {"mmsi": ''}
+
+    df = pd.read_sql(query, con=get_pgEngine(), params=params)      
+    # results = df.to_dict(orient='records')  
+
+    # del df
+    # gc.collect()        
+    
+    return df 
+
+
+
+# -------------------------------------------------------------
+#    acquire emission calculation parameters from json file
+# -------------------------------------------------------------
 with open('ogv_emission_factors.json', 'r') as f:
     ogv_fac_str = f.read()
 
@@ -207,6 +274,50 @@ df_la_man = duckdb.sql(f'''
 ''').fetchdf()
 
 
+
+logging.info('load auxiliary default load factor...')
+with open('aux_default_lf.json', 'r') as f:
+    aux_eng_defaultlf = f.read()
+
+aux_eng_default_lf = json.loads(aux_eng_defaultlf)
+df_aux_eng_default_lf = pd.DataFrame.from_dict(aux_eng_default_lf)
+
+
+# -------------------------------------------------------------
+#    acquire emission calculation parameters from json file
+#                  (for Harbor Craft Only)
+# -------------------------------------------------------------
+
+with open('hc_ems_factor_pro.json', 'r') as f:
+    hc_ems_factor_pro_str = f.read()
+
+
+hc_ems_factor_pro = json.loads(hc_ems_factor_pro_str)
+df_hc_ems_factor_pro = pd.DataFrame.from_dict(hc_ems_factor_pro)
+
+
+
+with open('hc_ems_factor_aux.json', 'r') as f:
+    hc_ems_factor_aux_str = f.read()
+
+
+hc_ems_factor_aux = json.loads(hc_ems_factor_aux_str)
+df_hc_ems_factor_aux = pd.DataFrame.from_dict(hc_ems_factor_aux)
+
+
+
+with open('hc_ulsd_fcf.json', 'r') as f:
+    hc_ulsd_fcf_str = f.read()
+
+
+hc_ulsd_fcf = json.loads(hc_ulsd_fcf_str)
+hc_ulsd_fcf_df = pd.DataFrame.from_dict(hc_ulsd_fcf)
+
+
+
+# --------------------------------
+#      port geometric setting
+# --------------------------------
 port_limit = [
     [3.2378532,113.0547983],
     [3.2374331,113.0692602],
@@ -1073,14 +1184,10 @@ exclusion_limit = {
 }
 
 
-logging.info('load auxiliary constant power value...')
-with open('aux_engpower.json', 'r') as f:
-    aux_eng_defaultPow = f.read()
 
-aux_eng_defaultPower = json.loads(aux_eng_defaultPow)
-df_aux_eng_defaultPower = pd.DataFrame.from_dict(aux_eng_defaultPower)
-
-
+# -------------------------
+#     load lloyds data
+# -------------------------
 logging.info('load lloyds data...')
 df_lloyds_db = get_lloyds_data()
 
@@ -1089,10 +1196,15 @@ logging.info('merge lloyds data with constant auxiliary power value...')
 df_lloyds = duckdb.sql(f'''
     SELECT *
     FROM df_lloyds_db ll
-    LEFT JOIN df_aux_eng_defaultPower axep ON ll.shiptype LIKE '%' || axep."Vessel Type" || '%'
+    LEFT JOIN df_aux_eng_default_lf axep ON ll.shiptype LIKE '%' || axep."Vessel Type" || '%'
 ''').fetchdf()
 
 
+
+# -------------------------------------------------
+#         calculation process start here
+# -------------------------------------------------
+savedata_pgEngine = get_savedata_pgEngine()
 folder_path = '/Users/zultan/Downloads/datastorage'
 files = glob.glob(f"{folder_path}/*")
 
@@ -1151,9 +1263,10 @@ for n in files:
         ST_Distance_Spheroid(ST_Point(ais.latitude, ais.longitude), ST_Point(ais.next_lat, ais.next_long)) / 1852 AS distance_nm
         FROM df_ais ais
         LEFT JOIN df_lloyds lloyds ON lloyds.maritimemobileserviceidentitymmsinumber = ais.mmsi
+        WHERE lloyds.shiptype NOT IN ('Pilot Vessel', 'Tug')
         --WHERE ais.sog > 0 AND lloyds.mcr IS NOT NULL 
-        --AND (lloyds.maxspeed is null OR lloyds.maxspeed = 0) 
-        --AND (lloyds.servicespeed is null OR lloyds.servicespeed = 0)
+            --AND (lloyds.maxspeed is null OR lloyds.maxspeed = 0) 
+            --AND (lloyds.servicespeed is null OR lloyds.servicespeed = 0)
         ORDER BY mmsi, ts
     ''').fetchdf()
 
@@ -1164,12 +1277,12 @@ for n in files:
             POWER(sog/enginespeed, 3) * 100 AS loadfactor,
             (mcr * POWER(sog/enginespeed, 3) * (opttime / 3600)) as emissions,
             CASE
-                WHEN zonelimit in (0, 1, 2, 3, 4, 5) AND sog >= 1 AND ((cog >= 320 AND cog <= 360) OR (cog >= 0 AND cog < 170)) THEN Transit
-                WHEN zonelimit in (0, 1, 2, 3, 4, 5) AND sog >= 1 AND (cog >= 170 AND cog < 320) THEN Transit
-                WHEN zonelimit in (0, 1, 2, 3, 4, 5) AND sog < 1 AND ((cog >= 320 AND cog <= 360) OR (cog >= 0 AND cog < 170)) THEN Hoteling
-                WHEN zonelimit in (0, 1, 2, 3, 4, 5) AND sog < 1 AND (cog >= 170 AND cog < 320) THEN Hoteling
-                WHEN zonelimit in (10, 11, 12) AND sog < 1 THEN Hoteling    
-                WHEN zonelimit in (10, 11, 12) AND sog >= 1 THEN Maneuvering         
+                WHEN zonelimit in (0, 1, 2, 3, 4, 5) AND sog >= 1 AND ((cog >= 320 AND cog <= 360) OR (cog >= 0 AND cog < 170)) THEN Transit * auxloadfactor * (opttime / 3600)
+                WHEN zonelimit in (0, 1, 2, 3, 4, 5) AND sog >= 1 AND (cog >= 170 AND cog < 320) THEN Transit  * auxloadfactor * (opttime / 3600)
+                WHEN zonelimit in (0, 1, 2, 3, 4, 5) AND sog < 1 AND ((cog >= 320 AND cog <= 360) OR (cog >= 0 AND cog < 170)) THEN Hoteling * auxloadfactor * (opttime / 3600)
+                WHEN zonelimit in (0, 1, 2, 3, 4, 5) AND sog < 1 AND (cog >= 170 AND cog < 320) THEN Hoteling * auxloadfactor * (opttime / 3600)
+                WHEN zonelimit in (10, 11, 12) AND sog < 1 THEN Hoteling * auxloadfactor * (opttime / 3600)
+                WHEN zonelimit in (10, 11, 12) AND sog >= 1 THEN Maneuvering * auxloadfactor * (opttime / 3600)         
             END AS aux_emissions            
             --(mcr * POWER(sog/enginespeed, 3) * (distance_nm/sog)) as emissions1
         FROM df_ais_lloyds
@@ -1205,7 +1318,15 @@ for n in files:
                 WHEN ems.zonelimit IN (10, 11, 12) AND (ems.sog > 0.3 AND ems.sog < 7.0) AND ((ems.cog >= 200 AND ems.cog < 360) OR (ems.cog >= 0 AND ems.cog < 200)) THEN 'Berth Manoeuvring'
                 WHEN ems.zonelimit IN (10, 11, 12) AND ems.sog <= 0.3 THEN 'Hotelling At Berth'
                 ELSE 'Others'
-            END AS vessel_act	
+            END AS vessel_act,
+            CASE
+                WHEN ems.zonelimit IN (0, 1, 2, 3, 4, 5) AND ems.sog < 0.5 THEN 1.0
+                WHEN ems.zonelimit IN (0, 1, 2, 3, 4, 5) AND ems.sog >= 0.5 AND ems.sog <= (enginespeed * 1.0) AND (ems.cog >= 0 AND ems.cog < 180) THEN 1.0
+                WHEN ems.zonelimit IN (0, 1, 2, 3, 4, 5, 10, 11, 12) AND ems.sog >= 7.0 AND (ems.cog >= 200 AND ems.cog < 360) THEN 0.59
+                WHEN ems.zonelimit IN (10, 11, 12) AND (ems.sog > 0.3 AND ems.sog < 7.0) AND ((ems.cog >= 200 AND ems.cog < 360) OR (ems.cog >= 0 AND ems.cog < 200)) THEN 0.59
+                WHEN ems.zonelimit IN (10, 11, 12) AND ems.sog <= 0.3 THEN 1.0
+                ELSE 1.0
+            END AS efa    -- emission factor adjustment for CO             	
         FROM emissions ems
         LEFT JOIN ogv ON ogv.EngineType = ems.mainenginetype 
             AND (ogv.MinYearRange <= ems.yearofbuild
@@ -1248,7 +1369,15 @@ for n in files:
                 WHEN ems.zonelimit IN (10, 11, 12) AND (ems.sog > 0.3 AND ems.sog < 7.0) AND ((ems.cog >= 200 AND ems.cog < 360) OR (ems.cog >= 0 AND ems.cog < 200)) THEN 'Berth Manoeuvring'
                 WHEN ems.zonelimit IN (10, 11, 12) AND ems.sog <= 0.3 THEN 'Hotelling At Berth'
                 ELSE 'Others'
-            END AS vessel_act	
+            END AS vessel_act,
+            CASE
+                WHEN ems.zonelimit IN (0, 1, 2, 3, 4, 5) AND ems.sog < 0.5 THEN 1.0
+                WHEN ems.zonelimit IN (0, 1, 2, 3, 4, 5) AND ems.sog >= 0.5 AND ems.sog <= (enginespeed * 1.0) AND (ems.cog >= 0 AND ems.cog < 180) THEN 1.0
+                WHEN ems.zonelimit IN (0, 1, 2, 3, 4, 5, 10, 11, 12) AND ems.sog >= 7.0 AND (ems.cog >= 200 AND ems.cog < 360) THEN 0.59
+                WHEN ems.zonelimit IN (10, 11, 12) AND (ems.sog > 0.3 AND ems.sog < 7.0) AND ((ems.cog >= 200 AND ems.cog < 360) OR (ems.cog >= 0 AND ems.cog < 200)) THEN 0.59
+                WHEN ems.zonelimit IN (10, 11, 12) AND ems.sog <= 0.3 THEN 1.0
+                ELSE 1.0
+            END AS efa    -- emission factor adjustment for CO             	
         FROM emissions ems
         LEFT JOIN ogv ON ogv.EngineType = ems.mainenginetype 
             AND (ogv.MinYearRange <= ems.yearofbuild
@@ -1292,7 +1421,15 @@ for n in files:
                 WHEN ems.zonelimit IN (10, 11, 12) AND (ems.sog > 0.3 AND ems.sog < 7.0) AND ((ems.cog >= 200 AND ems.cog < 360) OR (ems.cog >= 0 AND ems.cog < 200)) THEN 'Berth Manoeuvring'
                 WHEN ems.zonelimit IN (10, 11, 12) AND ems.sog <= 0.3 THEN 'Hotelling At Berth'
                 ELSE 'Others'
-            END AS vessel_act	
+            END AS vessel_act,
+            CASE
+                WHEN ems.zonelimit IN (0, 1, 2, 3, 4, 5) AND ems.sog < 0.5 THEN 1.0
+                WHEN ems.zonelimit IN (0, 1, 2, 3, 4, 5) AND ems.sog >= 0.5 AND ems.sog <= (enginespeed * 1.0) AND (ems.cog >= 0 AND ems.cog < 180) THEN 1.0
+                WHEN ems.zonelimit IN (0, 1, 2, 3, 4, 5, 10, 11, 12) AND ems.sog >= 7.0 AND (ems.cog >= 200 AND ems.cog < 360) THEN 0.59
+                WHEN ems.zonelimit IN (10, 11, 12) AND (ems.sog > 0.3 AND ems.sog < 7.0) AND ((ems.cog >= 200 AND ems.cog < 360) OR (ems.cog >= 0 AND ems.cog < 200)) THEN 0.59
+                WHEN ems.zonelimit IN (10, 11, 12) AND ems.sog <= 0.3 THEN 1.0
+                ELSE 1.0
+            END AS efa    -- emission factor adjustment for CO             	
         FROM emissions ems
         LEFT JOIN aux ON (aux.MinYearRange <= ems.yearofbuild AND aux.MaxYearRange > ems.yearofbuild)
             AND (aux.MinRPM <= ems.mainenginerpm AND aux.MaxRPM > ems.mainenginerpm) 
@@ -1331,7 +1468,15 @@ for n in files:
                 WHEN ems.zonelimit IN (10, 11, 12) AND (ems.sog > 0.3 AND ems.sog < 7.0) AND ((ems.cog >= 200 AND ems.cog < 360) OR (ems.cog >= 0 AND ems.cog < 200)) THEN 'Berth Manoeuvring'
                 WHEN ems.zonelimit IN (10, 11, 12) AND ems.sog <= 0.3 THEN 'Hotelling At Berth'
                 ELSE 'Others'
-            END AS vessel_act	
+            END AS vessel_act,
+            CASE
+                WHEN ems.zonelimit IN (0, 1, 2, 3, 4, 5) AND ems.sog < 0.5 THEN 1.0
+                WHEN ems.zonelimit IN (0, 1, 2, 3, 4, 5) AND ems.sog >= 0.5 AND ems.sog <= (enginespeed * 1.0) AND (ems.cog >= 0 AND ems.cog < 180) THEN 1.0
+                WHEN ems.zonelimit IN (0, 1, 2, 3, 4, 5, 10, 11, 12) AND ems.sog >= 7.0 AND (ems.cog >= 200 AND ems.cog < 360) THEN 0.59
+                WHEN ems.zonelimit IN (10, 11, 12) AND (ems.sog > 0.3 AND ems.sog < 7.0) AND ((ems.cog >= 200 AND ems.cog < 360) OR (ems.cog >= 0 AND ems.cog < 200)) THEN 0.59
+                WHEN ems.zonelimit IN (10, 11, 12) AND ems.sog <= 0.3 THEN 1.0
+                ELSE 1.0
+            END AS efa    -- emission factor adjustment for CO             	
         FROM emissions ems
         LEFT JOIN aux ON (aux.MinYearRange <= ems.yearofbuild AND aux.MaxYearRange > ems.yearofbuild)
             AND (aux.MinRPM <= ems.mainenginerpm AND aux.MaxRPM > ems.mainenginerpm) 
@@ -1368,7 +1513,15 @@ for n in files:
                 WHEN ems.zonelimit IN (10, 11, 12) AND (ems.sog > 0.3 AND ems.sog < 7.0) AND ((ems.cog >= 200 AND ems.cog < 360) OR (ems.cog >= 0 AND ems.cog < 200)) THEN 'Berth Manoeuvring'
                 WHEN ems.zonelimit IN (10, 11, 12) AND ems.sog <= 0.3 THEN 'Hotelling At Berth'
                 ELSE 'Others'
-            END AS vessel_act	
+            END AS vessel_act,
+            CASE
+                WHEN ems.zonelimit IN (0, 1, 2, 3, 4, 5) AND ems.sog < 0.5 THEN 1.0
+                WHEN ems.zonelimit IN (0, 1, 2, 3, 4, 5) AND ems.sog >= 0.5 AND ems.sog <= (enginespeed * 1.0) AND (ems.cog >= 0 AND ems.cog < 180) THEN 1.0
+                WHEN ems.zonelimit IN (0, 1, 2, 3, 4, 5, 10, 11, 12) AND ems.sog >= 7.0 AND (ems.cog >= 200 AND ems.cog < 360) THEN 0.59
+                WHEN ems.zonelimit IN (10, 11, 12) AND (ems.sog > 0.3 AND ems.sog < 7.0) AND ((ems.cog >= 200 AND ems.cog < 360) OR (ems.cog >= 0 AND ems.cog < 200)) THEN 0.59
+                WHEN ems.zonelimit IN (10, 11, 12) AND ems.sog <= 0.3 THEN 1.0
+                ELSE 1.0
+            END AS efa    -- emission factor adjustment for CO             	
         FROM emissions ems
         WHERE auxiliarygeneratorsdescriptivenarrative IS NOT NULL 
             AND ems.mainenginerpm IS NOT NULL
@@ -1402,7 +1555,15 @@ for n in files:
                 WHEN ems.zonelimit IN (10, 11, 12) AND (ems.sog > 0.3 AND ems.sog < 7.0) AND ((ems.cog >= 200 AND ems.cog < 360) OR (ems.cog >= 0 AND ems.cog < 200)) THEN 'Berth Manoeuvring'
                 WHEN ems.zonelimit IN (10, 11, 12) AND ems.sog <= 0.3 THEN 'Hotelling At Berth'
                 ELSE 'Others'
-            END AS vessel_act	
+            END AS vessel_act,
+            CASE
+                WHEN ems.zonelimit IN (0, 1, 2, 3, 4, 5) AND ems.sog < 0.5 THEN 1.0
+                WHEN ems.zonelimit IN (0, 1, 2, 3, 4, 5) AND ems.sog >= 0.5 AND ems.sog <= (enginespeed * 1.0) AND (ems.cog >= 0 AND ems.cog < 180) THEN 1.0
+                WHEN ems.zonelimit IN (0, 1, 2, 3, 4, 5, 10, 11, 12) AND ems.sog >= 7.0 AND (ems.cog >= 200 AND ems.cog < 360) THEN 0.59
+                WHEN ems.zonelimit IN (10, 11, 12) AND (ems.sog > 0.3 AND ems.sog < 7.0) AND ((ems.cog >= 200 AND ems.cog < 360) OR (ems.cog >= 0 AND ems.cog < 200)) THEN 0.59
+                WHEN ems.zonelimit IN (10, 11, 12) AND ems.sog <= 0.3 THEN 1.0
+                ELSE 1.0
+            END AS efa    -- emission factor adjustment for CO             	
         FROM emissions ems
         WHERE auxiliarygeneratorsdescriptivenarrative IS NULL 
             AND ems.mainenginerpm IS NOT NULL
@@ -1414,32 +1575,32 @@ for n in files:
 
     logging.info('combine all data...')
     all_emissions = duckdb.sql(f'''
-        SELECT *,
+        SELECT *, CO * efa AS CO_EFA
         FROM oil_emissions
 
         UNION ALL
 
-        SELECT *,
+        SELECT *, CO * efa AS CO_EFA
         FROM ogv_emissions   
 
         UNION ALL
 
-        SELECT *,
+        SELECT *, CO * efa AS CO_EFA
         FROM aux_mgo_emissions    
 
         UNION ALL
 
-        SELECT *,
+        SELECT *, CO * efa AS CO_EFA
         FROM aux_emissions        
 
         UNION ALL
 
-        SELECT *,
+        SELECT *, CO * efa AS CO_EFA
         FROM boi_mgo_emissions    
 
         UNION ALL
 
-        SELECT *,
+        SELECT *, CO * efa AS CO_EFA
         FROM boi_emissions       
     ''').fetchdf()
 
@@ -1464,8 +1625,8 @@ for n in files:
                 ELSE ogv.CH4
             END AS CH4,  
             CASE 
-                WHEN la.CO IS NOT NULL THEN ogv.CO * la.CO
-                ELSE ogv.CO
+                WHEN la.CO IS NOT NULL THEN ogv.CO_EFA * la.CO
+                ELSE ogv.CO_EFA
             END AS CO, 
             CASE 
                 WHEN la.CO2 IS NOT NULL THEN ogv.CO2 * la.CO2
@@ -1507,6 +1668,231 @@ for n in files:
     ''').fetchdf()
 
 
+
+    # --------------------------------
+    #     Harbor Craft's emission 
+    # --------------------------------
+    df_ais_lloyds_hc = duckdb.sql(f'''
+        SELECT ais.*,
+        lloyds.*,
+        CASE
+            WHEN lloyds.maxspeed is null OR lloyds.maxspeed = 0 THEN lloyds.servicespeed
+            ELSE lloyds.maxspeed
+        END AS enginespeed,
+        DATEDIFF('second', ts, next_ts) AS opttime,
+        ST_Distance_Spheroid(ST_Point(ais.latitude, ais.longitude), ST_Point(ais.next_lat, ais.next_long)) / 1852 AS distance_nm,
+        CASE
+            WHEN lloyds.shiptype = 'Tug' THEN 0.16
+            WHEN lloyds.shiptype = 'Pilot Vessel' THEN 0.33
+        END AS mainenginelf,
+        CASE
+            WHEN lloyds.shiptype = 'Tug' THEN 0.34
+            WHEN lloyds.shiptype = 'Pilot Vessel' THEN 0.32
+        END AS auxenginelf,  
+        CASE
+            WHEN lloyds.shiptype = 'Tug' THEN 14
+            WHEN lloyds.shiptype = 'Pilot Vessel' THEN 28
+        END AS mainengineuselife,
+        CASE
+            WHEN lloyds.shiptype = 'Tug' THEN 16
+            WHEN lloyds.shiptype = 'Pilot Vessel' THEN 28
+        END AS auxengineuselife, 
+        CASE
+            WHEN auxloadfactor >= 25 AND auxloadfactor < 51 THEN 0.31
+            WHEN auxloadfactor >= 51 AND auxloadfactor < 251 THEN 0.44
+            WHEN auxloadfactor >= 251 THEN 0.67
+        END AS dfac_pm,
+        CASE
+            WHEN auxloadfactor >= 25 AND auxloadfactor < 51 THEN 0.06
+            WHEN auxloadfactor >= 51 AND auxloadfactor < 251 THEN 0.14
+            WHEN auxloadfactor >= 251 THEN 0.21
+        END AS dfac_nox,
+        CASE
+            WHEN auxloadfactor >= 25 AND auxloadfactor < 51 THEN 0.06
+            WHEN auxloadfactor >= 51 AND auxloadfactor < 251 THEN 0.14
+            WHEN auxloadfactor >= 251 THEN 0.21
+        END AS dfac_n2o,      
+        CASE
+            WHEN auxloadfactor >= 25 AND auxloadfactor < 51 THEN 0.41
+            WHEN auxloadfactor >= 51 AND auxloadfactor < 251 THEN 0.16
+            WHEN auxloadfactor >= 251 THEN 0.25
+        END AS dfac_co,
+        CASE
+            WHEN auxloadfactor >= 25 AND auxloadfactor < 51 THEN 0.51
+            WHEN auxloadfactor >= 51 AND auxloadfactor < 251 THEN 0.28
+            WHEN auxloadfactor >= 251 THEN 0.44
+        END AS dfac_hc,  
+        CASE
+            WHEN auxloadfactor >= 25 AND auxloadfactor < 51 THEN 0.51
+            WHEN auxloadfactor >= 51 AND auxloadfactor < 251 THEN 0.28
+            WHEN auxloadfactor >= 251 THEN 0.44
+        END AS dfac_ch4                        
+        FROM df_ais ais
+        LEFT JOIN df_lloyds lloyds ON lloyds.maritimemobileserviceidentitymmsinumber = ais.mmsi
+        WHERE lloyds.shiptype IN ('Pilot Vessel', 'Tug')
+        --WHERE ais.sog > 0 AND lloyds.mcr IS NOT NULL 
+        --AND (lloyds.maxspeed is null OR lloyds.maxspeed = 0) 
+        --AND (lloyds.servicespeed is null OR lloyds.servicespeed = 0)
+        ORDER BY ais.mmsi, ais.ts
+    ''').fetchdf()
+
+
+    # ---------------------------------
+    #     Harbor Craft - main engine
+    # ---------------------------------
+    # simplified formula
+    # hc.mcr * (hc.opttime / 3600) * hc.mainenginelf * (zh.PM10 + (dfac_pm * zh.PM10) * (((EXTRACT(YEAR FROM CURRENT_DATE)) - hc.yearofbuild)/ hc.mainengineuselife)) * fcf.PM10 AS PM10_2
+
+    hc_eng_emissions = duckdb.sql(f'''
+        WITH hc_zh AS (
+            SELECT *
+            FROM df_hc_ems_factor_pro
+        ),
+        hc_fcf AS (
+            SELECT *
+            FROM hc_ulsd_fcf_df
+        )
+        SELECT hc.*,
+            'Harbor Craft Main Engine' AS EngineCategory,
+            NULL AS Tier,
+            hc.mcr * (hc.opttime / 3600) * hc.mainenginelf * (zh.CH4 + (dfac_pm * zh.CH4)/((hc.opttime / 3600) * hc.mainengineuselife) * ((hc.opttime / 3600) * ((EXTRACT(YEAR FROM CURRENT_DATE)) - hc.yearofbuild))) * fcf.CH4 AS CH4,
+            hc.mcr * (hc.opttime / 3600) * hc.mainenginelf * (zh.CO + (dfac_pm * zh.CO)/((hc.opttime / 3600) * hc.mainengineuselife) * ((hc.opttime / 3600) * ((EXTRACT(YEAR FROM CURRENT_DATE)) - hc.yearofbuild))) * fcf.CO AS CO,
+            hc.mcr * (hc.opttime / 3600) * hc.mainenginelf * (zh.CO2 + (dfac_pm * zh.CO2)/((hc.opttime / 3600) * hc.mainengineuselife) * ((hc.opttime / 3600) * ((EXTRACT(YEAR FROM CURRENT_DATE)) - hc.yearofbuild))) * fcf.CO2 AS CO2,
+            hc.mcr * (hc.opttime / 3600) * hc.mainenginelf * 0.00552 * fcf.DPM AS DPM,
+            hc.mcr * (hc.opttime / 3600) * hc.mainenginelf * (zh.HC + (dfac_pm * zh.HC)/((hc.opttime / 3600) * hc.mainengineuselife) * ((hc.opttime / 3600) * ((EXTRACT(YEAR FROM CURRENT_DATE)) - hc.yearofbuild))) * fcf.HC AS HC,
+            hc.mcr * (hc.opttime / 3600) * hc.mainenginelf * (zh.N2O + (dfac_pm * zh.N2O)/((hc.opttime / 3600) * hc.mainengineuselife) * ((hc.opttime / 3600) * ((EXTRACT(YEAR FROM CURRENT_DATE)) - hc.yearofbuild))) * fcf.N2O AS N2O,
+            hc.mcr * (hc.opttime / 3600) * hc.mainenginelf * (zh.NOx + (dfac_pm * zh.NOx)/((hc.opttime / 3600) * hc.mainengineuselife) * ((hc.opttime / 3600) * ((EXTRACT(YEAR FROM CURRENT_DATE)) - hc.yearofbuild))) * fcf.NOx AS NOx,
+            hc.mcr * (hc.opttime / 3600) * hc.mainenginelf * (zh.PM10 + (dfac_pm * zh.PM10)/((hc.opttime / 3600) * hc.mainengineuselife) * ((hc.opttime / 3600) * ((EXTRACT(YEAR FROM CURRENT_DATE)) - hc.yearofbuild))) * fcf.PM10 AS PM10,
+            hc.mcr * (hc.opttime / 3600) * hc.mainenginelf * (zh."PM2.5" + (dfac_pm * zh."PM2.5")/((hc.opttime / 3600) * hc.mainengineuselife) * ((hc.opttime / 3600) * ((EXTRACT(YEAR FROM CURRENT_DATE)) - hc.yearofbuild))) * fcf."PM2.5" AS "PM2.5",
+            hc.mcr * (hc.opttime / 3600) * hc.mainenginelf * 0.00552 * fcf.SOx AS SOx,
+            NULL AS hfo_bsfc,
+            NULL AS mgo_bsfc,
+            'eng' AS emission_scr,
+            CASE
+                WHEN hc.zonelimit IN (0, 1, 2, 3, 4, 5) AND hc.sog < 0.5 THEN 'Others'
+                WHEN hc.zonelimit IN (0, 1, 2, 3, 4, 5) AND hc.sog >= 0.5 AND hc.sog <= (enginespeed * 1.0) AND (hc.cog >= 0 AND hc.cog < 180) THEN 'Others'
+                WHEN hc.zonelimit IN (0, 1, 2, 3, 4, 5, 10, 11, 12) AND hc.sog >= 7.0 AND (hc.cog >= 200 AND hc.cog < 360) THEN 'Others'
+                WHEN hc.zonelimit IN (10, 11, 12) AND (hc.sog > 0.3 AND hc.sog < 7.0) AND ((hc.cog >= 200 AND hc.cog < 360) OR (hc.cog >= 0 AND hc.cog < 200)) THEN 'Others'
+                WHEN hc.zonelimit IN (10, 11, 12) AND hc.sog <= 0.3 THEN 'Others'
+                ELSE 'Others'
+            END AS vessel_act,
+            CASE
+                WHEN hc.zonelimit IN (0, 1, 2, 3, 4, 5) AND hc.sog < 0.5 THEN 1.0
+                WHEN hc.zonelimit IN (0, 1, 2, 3, 4, 5) AND hc.sog >= 0.5 AND hc.sog <= (enginespeed * 1.0) AND (hc.cog >= 0 AND hc.cog < 180) THEN 1.0
+                WHEN hc.zonelimit IN (0, 1, 2, 3, 4, 5, 10, 11, 12) AND hc.sog >= 7.0 AND (hc.cog >= 200 AND hc.cog < 360) THEN 1.0
+                WHEN hc.zonelimit IN (10, 11, 12) AND (hc.sog > 0.3 AND hc.sog < 7.0) AND ((hc.cog >= 200 AND hc.cog < 360) OR (hc.cog >= 0 AND hc.cog < 200)) THEN 1.0
+                WHEN hc.zonelimit IN (10, 11, 12) AND hc.sog <= 0.3 THEN 1.0
+                ELSE 1.0
+            END AS efa,    -- emission factor adjustment for CO   
+            hc.mainenginelf AS loadfactor,
+            (hc.mcr * mainenginelf * (hc.opttime / 3600)) as emissions       	
+        FROM df_ais_lloyds_hc hc
+        LEFT JOIN hc_zh zh ON zh.MinYearRange <= hc.yearofbuild AND zh.MaxYearRange > hc.yearofbuild
+        LEFT JOIN hc_fcf fcf ON fcf.MinYearRange <= hc.yearofbuild AND fcf.MaxYearRange > hc.yearofbuild
+        WHERE primemoverdescriptivenarrative IS NOT NULL
+            AND primemoverdescriptivenarrative != 'Non Propelled' 
+            AND hc.yearofbuild IS NOT NULL 
+            AND  hc.zonelimit >= 0   
+        ORDER BY mmsi, ts      
+    ''').fetchdf()
+
+
+    # ---------------------------------------
+    #     Harbor Craft - auxiliary engine
+    # ---------------------------------------
+    hc_aux_emissions = duckdb.sql(f'''
+        WITH hc_zh AS (
+            SELECT *
+            FROM df_hc_ems_factor_aux
+        ),
+        hc_fcf AS (
+            SELECT *
+            FROM hc_ulsd_fcf_df
+        )
+        SELECT hc.*,
+            'Harbor Craft Aux Engine' AS EngineCategory,
+            NULL AS Tier,
+            hc.auxloadfactor * (hc.opttime / 3600) * hc.auxenginelf * (zh.CH4 + (dfac_pm * zh.CH4)/((hc.opttime / 3600) * hc.auxengineuselife) * ((hc.opttime / 3600) * ((EXTRACT(YEAR FROM CURRENT_DATE)) - hc.yearofbuild))) * fcf.CH4 AS CH4,
+            hc.auxloadfactor * (hc.opttime / 3600) * hc.auxenginelf * (zh.CO + (dfac_pm * zh.CO)/((hc.opttime / 3600) * hc.auxengineuselife) * ((hc.opttime / 3600) * ((EXTRACT(YEAR FROM CURRENT_DATE)) - hc.yearofbuild))) * fcf.CO AS CO,
+            hc.auxloadfactor * (hc.opttime / 3600) * hc.auxenginelf * (zh.CO2 + (dfac_pm * zh.CO2)/((hc.opttime / 3600) * hc.auxengineuselife) * ((hc.opttime / 3600) * ((EXTRACT(YEAR FROM CURRENT_DATE)) - hc.yearofbuild))) * fcf.CO2 AS CO2,
+            hc.auxloadfactor * (hc.opttime / 3600) * hc.auxenginelf * 0.00552 * fcf.DPM AS DPM,
+            hc.auxloadfactor * (hc.opttime / 3600) * hc.auxenginelf * (zh.HC + (dfac_pm * zh.HC)/((hc.opttime / 3600) * hc.auxengineuselife) * ((hc.opttime / 3600) * ((EXTRACT(YEAR FROM CURRENT_DATE)) - hc.yearofbuild))) * fcf.HC AS HC,
+            hc.auxloadfactor * (hc.opttime / 3600) * hc.auxenginelf * (zh.N2O + (dfac_pm * zh.N2O)/((hc.opttime / 3600) * hc.auxengineuselife) * ((hc.opttime / 3600) * ((EXTRACT(YEAR FROM CURRENT_DATE)) - hc.yearofbuild))) * fcf.N2O AS N2O,
+            hc.auxloadfactor * (hc.opttime / 3600) * hc.auxenginelf * (zh.NOx + (dfac_pm * zh.NOx)/((hc.opttime / 3600) * hc.auxengineuselife) * ((hc.opttime / 3600) * ((EXTRACT(YEAR FROM CURRENT_DATE)) - hc.yearofbuild))) * fcf.NOx AS NOx,
+            hc.auxloadfactor * (hc.opttime / 3600) * hc.auxenginelf * (zh.PM10 + (dfac_pm * zh.PM10)/((hc.opttime / 3600) * hc.auxengineuselife) * ((hc.opttime / 3600) * ((EXTRACT(YEAR FROM CURRENT_DATE)) - hc.yearofbuild))) * fcf.PM10 AS PM10,
+            hc.auxloadfactor * (hc.opttime / 3600) * hc.auxenginelf * (zh."PM2.5" + (dfac_pm * zh."PM2.5")/((hc.opttime / 3600) * hc.auxengineuselife) * ((hc.opttime / 3600) * ((EXTRACT(YEAR FROM CURRENT_DATE)) - hc.yearofbuild))) * fcf."PM2.5" AS "PM2.5",
+            hc.auxloadfactor * (hc.opttime / 3600) * hc.auxenginelf * 0.00552 * fcf.SOx AS SOx,
+            NULL AS hfo_bsfc,
+            NULL AS mgo_bsfc,
+            'aux' AS emission_scr,
+            CASE
+                WHEN hc.zonelimit IN (0, 1, 2, 3, 4, 5) AND hc.sog < 0.5 THEN 'Others'
+                WHEN hc.zonelimit IN (0, 1, 2, 3, 4, 5) AND hc.sog >= 0.5 AND hc.sog <= (enginespeed * 1.0) AND (hc.cog >= 0 AND hc.cog < 180) THEN 'Others'
+                WHEN hc.zonelimit IN (0, 1, 2, 3, 4, 5, 10, 11, 12) AND hc.sog >= 7.0 AND (hc.cog >= 200 AND hc.cog < 360) THEN 'Others'
+                WHEN hc.zonelimit IN (10, 11, 12) AND (hc.sog > 0.3 AND hc.sog < 7.0) AND ((hc.cog >= 200 AND hc.cog < 360) OR (hc.cog >= 0 AND hc.cog < 200)) THEN 'Others'
+                WHEN hc.zonelimit IN (10, 11, 12) AND hc.sog <= 0.3 THEN 'Others'
+                ELSE 'Others'
+            END AS vessel_act,
+            CASE
+                WHEN hc.zonelimit IN (0, 1, 2, 3, 4, 5) AND hc.sog < 0.5 THEN 1.0
+                WHEN hc.zonelimit IN (0, 1, 2, 3, 4, 5) AND hc.sog >= 0.5 AND hc.sog <= (enginespeed * 1.0) AND (hc.cog >= 0 AND hc.cog < 180) THEN 1.0
+                WHEN hc.zonelimit IN (0, 1, 2, 3, 4, 5, 10, 11, 12) AND hc.sog >= 7.0 AND (hc.cog >= 200 AND hc.cog < 360) THEN 1.0
+                WHEN hc.zonelimit IN (10, 11, 12) AND (hc.sog > 0.3 AND hc.sog < 7.0) AND ((hc.cog >= 200 AND hc.cog < 360) OR (hc.cog >= 0 AND hc.cog < 200)) THEN 1.0
+                WHEN hc.zonelimit IN (10, 11, 12) AND hc.sog <= 0.3 THEN 1.0
+                ELSE 1.0
+            END AS efa,    -- emission factor adjustment for CO   
+            hc.auxenginelf AS loadfactor,
+            (hc.auxloadfactor * auxenginelf * (hc.opttime / 3600)) as emissions       	
+        FROM df_ais_lloyds_hc hc
+        LEFT JOIN hc_zh zh ON zh.MinYearRange <= hc.yearofbuild AND zh.MaxYearRange > hc.yearofbuild
+        LEFT JOIN hc_fcf fcf ON fcf.MinYearRange <= hc.yearofbuild AND fcf.MaxYearRange > hc.yearofbuild
+        WHERE primemoverdescriptivenarrative IS NOT NULL
+            AND auxiliarygeneratorsdescriptivenarrative IS NOT NULL 
+            AND hc.yearofbuild IS NOT NULL 
+            AND  hc.zonelimit >= 0   
+        ORDER BY mmsi, ts      
+    ''').fetchdf()
+
+
+    hc_ems = duckdb.sql(f'''
+        SELECT ogv.mmsi, ogv.navStatus, ogv.navStatusDesc, ogv.sog, ogv.cog, ogv.rot,
+            ogv.trueHeading, ogv.ts, ogv.next_ts, ogv.ts::DATE as optdate, ogv.opttime, ogv.longitude, ogv.latitude, ogv.next_long,
+            ogv.next_lat, ogv.imoshipno, ogv.maritimemobileserviceidentitymmsinumber,
+            ogv.shipname, ogv.exname, ogv.callsign, ogv.flagname, ogv.shiptype, ogv.yearofbuild,
+            ogv.grosstonnage, ogv.nettonnage, ogv.depth, ogv.draught, ogv.mainenginedesigner,
+            ogv.mainenginerpm, ogv.mainenginetype, ogv.numberofallengines,
+            ogv.numberofauxiliaryengines, ogv.primemoverdescriptivenarrative,
+            ogv.primemoverdescriptiveoverviewnarrative, ogv.propulsiontype,
+            ogv.numberofpropulsionunits, ogv.auxiliarygeneratorsdescriptivenarrative,
+            ogv.numberofstroke, ogv.mcr, ogv.rpm, ogv.maxspeed, ogv.servicespeed, ogv.speed,
+            ogv.consumption, ogv.enginespeed, ogv.distance_nm, ogv.loadfactor, ogv.emissions,
+            ogv.EngineCategory, ogv.Tier, ogv.zonelimit, ogv.hfo_bsfc, ogv.mgo_bsfc, ogv.emission_scr, ogv.vessel_act,
+            NULL AS load, ogv.CH4, ogv.CO, ogv.CO2, ogv.DPM, ogv.HC, ogv.N2O, ogv.NOx, ogv.PM10, ogv."PM2.5", ogv.SOx 
+        FROM hc_eng_emissions ogv
+
+        UNION ALL
+
+        SELECT ogv.mmsi, ogv.navStatus, ogv.navStatusDesc, ogv.sog, ogv.cog, ogv.rot,
+            ogv.trueHeading, ogv.ts, ogv.next_ts, ogv.ts::DATE as optdate, ogv.opttime, ogv.longitude, ogv.latitude, ogv.next_long,
+            ogv.next_lat, ogv.imoshipno, ogv.maritimemobileserviceidentitymmsinumber,
+            ogv.shipname, ogv.exname, ogv.callsign, ogv.flagname, ogv.shiptype, ogv.yearofbuild,
+            ogv.grosstonnage, ogv.nettonnage, ogv.depth, ogv.draught, ogv.mainenginedesigner,
+            ogv.mainenginerpm, ogv.mainenginetype, ogv.numberofallengines,
+            ogv.numberofauxiliaryengines, ogv.primemoverdescriptivenarrative,
+            ogv.primemoverdescriptiveoverviewnarrative, ogv.propulsiontype,
+            ogv.numberofpropulsionunits, ogv.auxiliarygeneratorsdescriptivenarrative,
+            ogv.numberofstroke, ogv.mcr, ogv.rpm, ogv.maxspeed, ogv.servicespeed, ogv.speed,
+            ogv.consumption, ogv.enginespeed, ogv.distance_nm, ogv.loadfactor, ogv.emissions,
+            ogv.EngineCategory, ogv.Tier, ogv.zonelimit, ogv.hfo_bsfc, ogv.mgo_bsfc, ogv.emission_scr, ogv.vessel_act,
+            NULL AS load, ogv.CH4, ogv.CO, ogv.CO2, ogv.DPM, ogv.HC, ogv.N2O, ogv.NOx, ogv.PM10, ogv."PM2.5", ogv.SOx 
+        FROM hc_aux_emissions ogv    
+    ''').fetchdf()
+
+
+
+    # --------------------------------
+    #     saving data to database
+    # --------------------------------
     logging.info('saving data to database...')
     save_to_db = duckdb.sql(f'''
         SELECT optdate AS ems_date, mmsi,	flagname, shiptype, zonelimit, emission_scr, vessel_act,
@@ -1526,4 +1912,23 @@ for n in files:
         ORDER BY shiptype
     ''').fetchdf()
 
-    save_to_db.to_sql("glomeep", con=get_savedate_pgEngine(), if_exists='append', index=False) 
+    save_hc_to_db = duckdb.sql(f'''
+        SELECT optdate AS ems_date, mmsi, flagname, shiptype, zonelimit, emission_scr, vessel_act,
+        SUM(CH4) AS CH4,
+        SUM(CO) AS CO,	
+        SUM(CO2) AS CO2,
+        SUM(DPM) AS DPM,
+        SUM(HC) AS HC,	
+        SUM(N2O) AS N2O,
+        SUM(NOx) AS NOx,	
+        SUM(PM10) AS PM10,
+        SUM("PM2.5") AS "PM2.5",
+        SUM(SOx) AS SOx
+        FROM hc_ems
+        --WHERE emissions > 0 AND vessel_act != 'Others'
+        GROUP BY ems_date, mmsi, flagname, shiptype, zonelimit, emission_scr, vessel_act
+        ORDER BY shiptype
+    ''').fetchdf()    
+
+    save_to_db.to_sql("glomeep", con=savedata_pgEngine, if_exists='append', index=False) 
+    save_hc_to_db.to_sql("glomeep", con=savedata_pgEngine, if_exists='append', index=False)

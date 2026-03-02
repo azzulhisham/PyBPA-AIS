@@ -14,6 +14,20 @@ WHERE ale.mcr IS NOT null AND (ale.maxspeed IS null AND ale.servicespeed IS null
 ORDER BY al.maritimemobileserviceidentitymmsinumber
 
 
+with ll as (
+	select *,
+		row_number() OVER (PARTITION BY "mmsi" ORDER BY "mmsi" ASC) AS rowcount
+	from public.ais_lloyds_eng
+)
+delete from public.ais_lloyds_eng
+where "mmsi" in (
+	select "mmsi"
+	from ll
+	where rowcount > 1
+)
+AND "created" >= '2026-01-01'
+
+
 
 SELECT vz."tsDetected" AS datetime_entry, 
 	vz.mmsi, 
